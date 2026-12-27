@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const source=fs.readFileSync(__dirname+'/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1].split("document.addEventListener('click'")[0];
+const dummy={addEventListener(){},classList:{add(){},remove(){},toggle(){}}}; const db=new Map();
+const context=vm.createContext({console,URL,crypto,Date,Math,JSON,Map,Set,localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{querySelector:()=>dummy},setTimeout,clearTimeout});
+vm.runInContext(source,context);function run(s){return vm.runInContext(s,context)}
+assert.equal(run('state.catalogue.length'),9);
+assert.equal(run("safeURL('https://www.myntra.com.evil.com/x/123/buy')"),'');
+assert.equal(run("idFrom(SEED[0].url)"),'32205416');
+assert.equal(run("csvParse('title,brand,colour\\n\"one, two\",Test,green')[0].title"),'one, two');
+assert.equal(run('feedCandidates().length'),9);
+run("state.events.push({id:'26851682',type:'like',ts:Date.now(),key:'t'})");
+assert.ok(run("traits()['style:retro'].sum")>0);
+assert.ok(run("rank(SEED[2],traits()).score")>0);
+assert.equal(run("feedCandidates().some(x=>x.p.id==='26851682')"),false);
+assert.equal(run("importRows([{title:'New shirt',brand:'Test',colour:'green'}],false).added"),1);
+assert.equal(run("importRows([{title:'New shirt',brand:'Test',colour:'green'}],false).updated"),1);
+assert.equal(run("importRows([{title:'Order shirt',brand:'Test',status:'delivered',size:'M'}],true).added"),1);
+assert.equal(run("Object.values(state.owned)[0].status"),'owned');
+assert.equal(run("validateBackup(JSON.parse(JSON.stringify(state))).catalogue.length"),11);
+assert.equal(run('save()'),true);assert.equal(run('load().catalogue.length'),11);
+console.log('PASS: 14 assertions for catalogue, URL safety, CSV, ranking, dedup, orders, backups and persistence');
