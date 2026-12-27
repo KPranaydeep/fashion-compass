@@ -3,11 +3,11 @@ const source=fs.readFileSync(__dirname+'/index.html','utf8').match(/<script>([\s
 const dummy={addEventListener(){},classList:{add(){},remove(){},toggle(){}}}; const db=new Map();
 const context=vm.createContext({console,URL,crypto,Date,Math,JSON,Map,Set,localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{querySelector:()=>dummy},setTimeout,clearTimeout});
 vm.runInContext(source,context);function run(s){return vm.runInContext(s,context)}
-assert.equal(run('state.catalogue.length'),9);
+assert.equal(run('state.catalogue.length'),18);
 assert.equal(run("safeURL('https://www.myntra.com.evil.com/x/123/buy')"),'');
 assert.equal(run("idFrom(SEED[0].url)"),'32205416');
 assert.equal(run("csvParse('title,brand,colour\\n\"one, two\",Test,green')[0].title"),'one, two');
-assert.equal(run('feedCandidates().length'),8);
+assert.equal(run('feedCandidates().length'),17);
 run("state.events.push({id:'26851682',type:'like',ts:Date.now(),key:'t'})");
 assert.ok(run("traits()['style:retro'].sum")>0);
 assert.ok(run("rank(SEED[2],traits()).score")>0);
@@ -16,8 +16,8 @@ assert.equal(run("importRows([{title:'New shirt',brand:'Test',colour:'green'}],f
 assert.equal(run("importRows([{title:'New shirt',brand:'Test',colour:'green'}],false).updated"),1);
 assert.equal(run("importRows([{title:'Order shirt',brand:'Test',status:'delivered',size:'M'}],true).added"),1);
 assert.equal(run("Object.values(state.owned)[0].status"),'owned');
-assert.equal(run("validateBackup(JSON.parse(JSON.stringify(state))).catalogue.length"),11);
-assert.equal(run('save()'),true);assert.equal(run('load().catalogue.length'),11);
+assert.equal(run("validateBackup(JSON.parse(JSON.stringify(state))).catalogue.length"),20);
+assert.equal(run('save()'),true);assert.equal(run('load().catalogue.length'),20);
 console.log('PASS: 14 assertions for catalogue, URL safety, CSV, ranking, dedup, orders, backups and persistence');
 assert.equal(run("linkDraft('https://www.myntra.com/shirts/roadster/the-roadster-lifestyle-co-striped-pure-cotton-spread-collar-shirt/41462951/buy?utm=x').title"),'Beige & olive striped shirt');
 assert.equal(run("linkDraft('https://www.myntra.com/shirts/demo/demo-red-cotton-shirt/99999999/buy').category"),'Shirt');
@@ -64,3 +64,16 @@ assert.equal(run("validateBackup({version:2,catalogue:SEED,events:[],owned:{}}).
 assert.equal(run("normalizeAvailability({status:'bogus'})"),null);
 assert.equal(run("similarQuery(SEED[3])"),'beige striped cotton spread shirt');
 console.log('PASS: 15 stock isolation, indefinite exclusion, reactivation, migration and similarity assertions');
+
+run('state=initial();filter="Trousers";state.events.push({id:"39379700",type:"dislike",ts:Date.now(),key:"old"});state=mergeReleaseCatalogue(state)');
+assert.equal(run('feedCandidates().length'),9);
+assert.equal(run('state.events.length'),1);
+assert.equal(run('mergeReleaseCatalogue(state).catalogue.length'),18);
+run('stockTransition("40316283","unavailable");mergeReleaseCatalogue(state)');
+assert.equal(run('feedCandidates().some(x=>x.p.id==="40316283")'),false);
+assert.equal(run('discoveryQueries("Trousers").every(x=>/trousers|chinos/.test(x))'),true);
+assert.equal(run('discoveryQueries("T-shirt").every(x=>/t shirts/.test(x))'),true);
+assert.equal(run('freshLinks("https://www.myntra.com/trousers/fake/fake-olive-cotton-pants/11111111/buy?track=1 https://www.myntra.com/trousers/fake/fake-olive-cotton-pants/11111111/buy https://www.myntra.com/trousers/mast/mast--harbour-men-pure-cotton-straight-fit-trousers/40316283/buy https://myntra.com.evil.com/trousers/foo/123/buy").length'),1);
+assert.equal(run('freshLinks("https://www.myntra.com/trousers/fake/fake-olive-cotton-pants/11111111/buy")[0].category'),'Trousers');
+assert.ok(run('discoveryButtons("Trousers",3).includes("trousers")'));
+console.log('PASS: 9 replenishment, preservation, category and link import checks');
