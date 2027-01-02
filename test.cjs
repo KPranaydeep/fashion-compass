@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const source=fs.readFileSync(__dirname+'/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1].split("document.addEventListener('click'")[0];
-const dummy={addEventListener(){},classList:{add(){},remove(){},toggle(){}}}; const db=new Map();
-const context=vm.createContext({console,URL,crypto,Date,Math,JSON,Map,Set,localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{querySelector:()=>dummy},setTimeout,clearTimeout});
+const nodes=new Map();const dummy=s=>{if(!nodes.has(s))nodes.set(s,{addEventListener(){},classList:{add(){},remove(){},toggle(){}},value:'',innerHTML:'',textContent:''});return nodes.get(s)};const db=new Map();
+const context=vm.createContext({console,URL,crypto,Date,Math,JSON,Map,Set,localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{querySelector:dummy},setTimeout,clearTimeout});
 vm.runInContext(source,context);function run(s){return vm.runInContext(s,context)}
 assert.equal(run('state.catalogue.length'),18);
 assert.equal(run("safeURL('https://www.myntra.com.evil.com/x/123/buy')"),'');
@@ -77,3 +77,48 @@ assert.equal(run('freshLinks("https://www.myntra.com/trousers/fake/fake-olive-co
 assert.equal(run('freshLinks("https://www.myntra.com/trousers/fake/fake-olive-cotton-pants/11111111/buy")[0].category'),'Trousers');
 assert.ok(run('discoveryButtons("Trousers",3).includes("trousers")'));
 console.log('PASS: 9 replenishment, preservation, category and link import checks');
+
+run('state=mergeReleaseCatalogue(initial());filter="all";current=null;currentMode=null');
+assert.equal(run('state.version'),4);
+assert.equal(run('validateBackup({version:3,catalogue:SEED,events:[],owned:{},availability:{"41462951":{status:"unavailable"}}}).availability["41462951"].status'),'unavailable');
+assert.ok(run('adaptiveBalance().exploration>=.1&&adaptiveBalance().exploration<=.5'));
+assert.equal(run('feedCandidates()[0].p.id'),run('feedCandidates()[0].p.id'));
+assert.equal(run('feedCandidates()[0].mode'),run('feedCandidates()[0].mode'));
+assert.ok(run('Array.from({length:100},rng("test")).every(x=>x>0&&x<1)'));
+assert.ok(run('Array.from({length:100},()=>beta(2,3,Math.random)).every(x=>x>0&&x<1)'));
+run('let goodExplore=Array.from({length:30},(_,i)=>({category:"Shirt",arm:"explore",success:true,weight:1})).concat(Array.from({length:30},()=>({category:"Shirt",arm:"exploit",success:false,weight:1})));let badExplore=goodExplore.map(x=>({...x,success:!x.success}))');
+assert.ok(run('adaptiveBalance("Shirt",goodExplore).exploration>.45'));
+assert.ok(run('adaptiveBalance("Shirt",badExplore).exploration<.15'));
+assert.ok(run('posterior("Trousers",goodExplore).explore.a<posterior("Shirt",goodExplore).explore.a'));
+assert.equal(run('posterior("Trousers",goodExplore).explore.n'),0);
+run('state.events.push({id:"19612092",type:"skip",key:"neutral",arm:"explore",context:"Shirt",ts:Date.now()})');
+assert.equal(run('banditEvidence().length'),0);
+run('state.events.push({id:"19612092",type:"like",key:"yes",arm:"explore",context:"Shirt",ts:Date.now()})');
+assert.equal(run('banditEvidence()[0].success'),true);
+assert.equal(run('Math.round(banditEvidence()[0].weight)'),1);
+run('let ownedTest=normalizePurchase({productId:"19612092",recipient:"self",status:"owned"});state.purchases.push(ownedTest);setPurchaseVerdict(ownedTest,"look_bad")');
+assert.equal(run('banditEvidence()[0].success'),false);
+assert.equal(run('Math.round(banditEvidence()[0].weight)'),4);
+assert.equal(run('banditEvidence().length'),1);
+assert.equal(run('validateBackup(JSON.parse(JSON.stringify(state))).events.find(e=>e.key==="yes").arm'),'explore');
+assert.equal(run('validateBackup(JSON.parse(JSON.stringify(state))).events.find(e=>e.key==="yes").context'),'Shirt');
+assert.equal(run('traits("Trousers")["collar:spread"]'),undefined);
+assert.equal(run('rank({category:"Trousers"},traits("Trousers")).novelty'),0);
+assert.ok(run('discoveryPlan("Trousers").some(x=>x.mode==="explore")'));
+assert.ok(run('discoveryPlan("Trousers").some(x=>x.mode==="exploit")'));
+run('current={id:"19612092",category:"Shirt"};screen="feed";currentMode="explore"');
+assert.equal(run('recommendationTag("19612092").arm'),'explore');
+run('screen="ward"');
+assert.equal(run('recommendationTag("19612092").arm'),undefined);
+assert.ok(run('posterior("Trousers",goodExplore).explore.a<=5'));
+assert.ok(run('discoveryPlan("all").slice(0,3).some(x=>/trousers|chinos/.test(x.term))'));
+assert.ok(run('discoveryPlan("all").slice(0,3).some(x=>/t shirts/.test(x.term))'));
+console.log('PASS: 28 additional adaptive learning, category context, neutral feedback, strong ownership outcomes, novelty and migration checks');
+
+run('state=mergeReleaseCatalogue(initial());filter="Trousers";screen="feed";render()');
+assert.ok(run('document.querySelector("#feedcard").innerHTML.includes("Trousers")'));
+assert.ok(run('document.querySelector("#adaptiveProfile").innerHTML.includes("% explore")'));
+assert.ok(run('document.querySelector("#suggestions").innerHTML.includes("Explore ·")'));
+run('state.excluded=state.catalogue.map(p=>p.id);renderFeed()');
+assert.ok(run('document.querySelector("#feedcard").innerHTML.includes("Discover your next trousers")'));
+console.log('PASS: 4 rendered HTML smoke assertions');
